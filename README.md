@@ -34,6 +34,10 @@ deletion is mirrored as a check-off, which you can undo.
 Put the list that may drop checked-off items in **List A** (Alexa) and the
 list that keeps them in **List B** (Skylight).
 
+**Delete on list B** (pair options, off by default): an item checked off or
+removed on list A is deleted on list B instead of checked off there. The
+same confirmation wait and mass-change protection apply.
+
 ### Safety
 
 - **New pairs only preview.** Nothing is written until you switch on

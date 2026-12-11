@@ -1,4 +1,4 @@
-"""Config flow: pick the two lists; options: switch writing on or off."""
+"""Config flow: pick the two lists; options: writing on or off, delete on B."""
 from __future__ import annotations
 
 from typing import Any
@@ -16,7 +16,7 @@ from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_UNAVAILABLE, STAT
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import CONF_LIST_A, CONF_LIST_B, CONF_SYNC_ENABLED, DOMAIN
+from .const import CONF_DELETE_ON_B, CONF_LIST_A, CONF_LIST_B, CONF_SYNC_ENABLED, DOMAIN
 
 _TODO = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
 _REQUIRED_FEATURES = TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
@@ -75,10 +75,26 @@ class TodoSyncConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class TodoSyncOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        enabled = self.config_entry.options.get(CONF_SYNC_ENABLED, True)
+            if user_input.get(CONF_DELETE_ON_B) and not self._b_can_delete():
+                errors[CONF_DELETE_ON_B] = "delete_unsupported"
+            else:
+                return self.async_create_entry(data=user_input)
+        options = {**self.config_entry.options, **(user_input or {})}
         schema = probatio.Schema(
-            {probatio.Required(CONF_SYNC_ENABLED, default=enabled): selector.BooleanSelector()}
+            {
+                probatio.Required(
+                    CONF_SYNC_ENABLED, default=options.get(CONF_SYNC_ENABLED, True)
+                ): selector.BooleanSelector(),
+                probatio.Required(
+                    CONF_DELETE_ON_B, default=options.get(CONF_DELETE_ON_B, False)
+                ): selector.BooleanSelector(),
+            }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+
+    def _b_can_delete(self) -> bool:
+        state = self.hass.states.get(self.config_entry.data[CONF_LIST_B])
+        features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0) if state else 0
+        return bool(features & TodoListEntityFeature.DELETE_TODO_ITEM)

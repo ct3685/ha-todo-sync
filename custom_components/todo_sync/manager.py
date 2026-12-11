@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     ABSENCE_CONFIRM_SECONDS,
+    CONF_DELETE_ON_B,
     CONF_LIST_A,
     CONF_LIST_B,
     CONF_SYNC_ENABLED,
@@ -79,6 +80,7 @@ class TodoSyncManager:
         self.list_a: str = entry.data[CONF_LIST_A]
         self.list_b: str = entry.data[CONF_LIST_B]
         self.sync_enabled: bool = entry.options.get(CONF_SYNC_ENABLED, True)
+        self.delete_on_b: bool = entry.options.get(CONF_DELETE_ON_B, False)
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}"
         )
@@ -182,6 +184,7 @@ class TodoSyncManager:
             "list_a": self.list_a,
             "list_b": self.list_b,
             "sync_enabled": self.sync_enabled,
+            "delete_on_b": self.delete_on_b,
             "generated": dt_util.utcnow().isoformat(),
         }
         try:
@@ -248,6 +251,7 @@ class TodoSyncManager:
             dt_util.utcnow().timestamp(),
             PENDING_GRACE_SECONDS,
             ABSENCE_CONFIRM_SECONDS,
+            self.delete_on_b,
         )
 
     def _check_safety(

@@ -8,6 +8,8 @@ CONF_LIST_B = "list_b"
 # Option: write to the lists. New pairs start without it (preview only);
 # entries created before the option existed keep syncing.
 CONF_SYNC_ENABLED = "sync_enabled"
+# Delete an item on B when it is checked off or removed on A (default: check it off on B).
+CONF_DELETE_ON_B = "delete_on_b"
 
 # Coalesces the burst of state changes a single edit causes (the Alexa
 # shopping list integration rewrites the whole list after each change).

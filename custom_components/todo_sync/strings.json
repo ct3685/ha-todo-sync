@@ -29,12 +29,17 @@
       "init": {
         "title": "Sync options",
         "data": {
-          "sync_enabled": "Sync enabled"
+          "sync_enabled": "Sync enabled",
+          "delete_on_b": "Delete on list B"
         },
         "data_description": {
-          "sync_enabled": "Off: nothing is changed, the Last sync sensor only shows what would change. On: the lists are kept in sync."
+          "sync_enabled": "Off: nothing is changed, the Last sync sensor only shows what would change. On: the lists are kept in sync.",
+          "delete_on_b": "On: an item checked off or removed on list A is deleted on list B. Off: it is checked off on list B and kept there."
         }
       }
+    },
+    "error": {
+      "delete_unsupported": "List B does not support deleting items."
     }
   },
   "entity": {

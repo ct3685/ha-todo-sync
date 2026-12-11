@@ -177,6 +177,7 @@ def merge(
     now: float,
     grace: float,
     confirm: float,
+    delete_on_b: bool = False,
 ) -> MergeResult:
     """Compute the actions that bring A and B in line with each other.
 
@@ -184,6 +185,8 @@ def merge(
     pending: "<side>:<key>" -> {"expect": value, "ts": float}, plus
              "gone:<side>:<key>" -> {"since": float} for items that went
              missing and are not yet confirmed gone
+    delete_on_b: an item checked off or removed on A is deleted on B instead
+             of being checked off there
     """
     a_all = index(a_items)
     b_idx = index(b_items)
@@ -246,7 +249,7 @@ def merge(
         if a_assumed or b_assumed:
             result.waiting.append(summary)
 
-        a_t, b_t = _decide(a, b, s)
+        a_t, b_t = _decide(a, b, s, delete_on_b)
         # Defer changes to a side whose read is in doubt; the next run
         # decides again with a complete read or a confirmed absence.
         if a_assumed and a_t != a:
@@ -272,6 +275,11 @@ def merge(
                     actions.append(
                         Action("b", "remove", key, summary, b_item.uid, via_absence=a_item is None)
                     )
+                else:
+                    # To be deleted on B, but our add has not shown up there
+                    # yet: forgetting it would copy it back once it does.
+                    keep_old(key, None)
+                    continue
             elif b_item is not None:
                 actions.append(
                     Action(
@@ -339,12 +347,12 @@ def check_safety(
         if not items:
             reasons.append(
                 f"{name} reads as empty although {known} synced item(s) were on it; "
-                f"{lost} item(s) would be checked off on list {other.upper()}"
+                f"{lost} item(s) would be checked off or deleted on list {other.upper()}"
             )
         elif lost >= min_count and lost > known * share:
             reasons.append(
                 f"{lost} of {known} synced item(s) disappeared from {name} at once; "
-                f"they would be checked off on list {other.upper()}"
+                f"they would be checked off or deleted on list {other.upper()}"
             )
     return reasons
 
@@ -419,7 +427,9 @@ def settle(
     }
 
 
-def _decide(a: bool, b: str | None, s: dict[str, Any] | None) -> tuple[bool, str | None]:
+def _decide(
+    a: bool, b: str | None, s: dict[str, Any] | None, delete_on_b: bool = False
+) -> tuple[bool, str | None]:
     """Target (open on A, status on B) for one item."""
     if s is None:
         # Unknown so far: whatever exists anywhere is new and is copied over.
@@ -438,7 +448,10 @@ def _decide(a: bool, b: str | None, s: dict[str, Any] | None) -> tuple[bool, str
     if a_changed and not b_changed:
         if a:  # (re)added on A
             return True, OPEN
-        # checked off or removed on A: check it off on B, keep it there
+        # checked off or removed on A: check it off on B and keep it there,
+        # or delete it on B if so configured
+        if delete_on_b:
+            return False, None
         return False, (DONE if b is not None else None)
 
     if b_changed and not a_changed:
