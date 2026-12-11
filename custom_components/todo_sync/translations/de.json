@@ -29,12 +29,17 @@
       "init": {
         "title": "Abgleich-Optionen",
         "data": {
-          "sync_enabled": "Abgleich eingeschaltet"
+          "sync_enabled": "Abgleich eingeschaltet",
+          "delete_on_b": "In Liste B löschen"
         },
         "data_description": {
-          "sync_enabled": "Aus: Nichts wird geändert, der Sensor Letzter Abgleich zeigt nur, was sich ändern würde. An: Die Listen werden abgeglichen."
+          "sync_enabled": "Aus: Nichts wird geändert, der Sensor Letzter Abgleich zeigt nur, was sich ändern würde. An: Die Listen werden abgeglichen.",
+          "delete_on_b": "An: Ein in Liste A abgehakter oder entfernter Eintrag wird in Liste B gelöscht. Aus: Er wird in Liste B abgehakt und bleibt dort."
         }
       }
+    },
+    "error": {
+      "delete_unsupported": "Liste B unterstützt das Löschen von Einträgen nicht."
     }
   },
   "entity": {

@@ -571,3 +571,93 @@ def test_change_right_after_a_confirmed_write_is_not_hidden():
     pending = sync.settle(r1.pending, "b", b("Milk"))
     r2 = run(a("Milk"), b(done=("Milk",)), r1.snapshot, pending, now=1010)
     assert ops(r2) == [("a", "set_status", "Milk", DONE)]
+
+
+# -- delete_on_b -------------------------------------------------------------------
+
+
+def run_d(a_items, b_items, snapshot=None, pending=None, now=1000.0, confirm=0):
+    return sync.merge(
+        a_items, b_items, snapshot or {}, pending or {}, now, GRACE, confirm, delete_on_b=True
+    )
+
+
+def test_delete_on_b_item_gone_from_alexa_is_deleted_in_keep():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    r = run_d([], b("Milch"), snap)
+    assert ops(r) == [("b", "remove", "Milch", None)]
+    assert r.actions[0].uid == "b-Milch"
+    assert r.actions[0].via_absence
+    assert "milch" not in r.snapshot
+
+
+def test_delete_on_b_completed_on_alexa_is_deleted_in_keep():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    r = run_d(a(done=["Milch"]), b("Milch"), snap)
+    assert ops(r) == [("b", "remove", "Milch", None)]
+    assert not r.actions[0].via_absence
+
+
+def test_delete_on_b_keeps_check_off_in_keep():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    r = run_d(a("Milch"), b(done=["Milch"]), snap)
+    assert ops(r) == [("a", "set_status", "Milch", DONE)]
+    assert r.snapshot["milch"] == {"summary": "Milch", "a": False, "b": DONE}
+
+
+def test_delete_on_b_waits_for_the_absence_to_be_confirmed():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    r1 = run_d([], b("Milch"), snap, confirm=360)
+    assert r1.actions == []
+    assert r1.waiting == ["Milch"]
+    r2 = run_d([], b("Milch"), r1.snapshot, r1.pending, now=1000 + 360, confirm=360)
+    assert ops(r2) == [("b", "remove", "Milch", None)]
+
+
+def test_delete_on_b_alexa_reading_empty_is_refused():
+    snap = synced("Milk", "Eggs")
+    r = run_d([], b("Milk", "Eggs"), snap)
+    assert ops(r) == [("b", "remove", "Eggs", None), ("b", "remove", "Milk", None)]
+    assert safety(r, snap, [], b("Milk", "Eggs"))
+
+
+def test_delete_on_b_mass_vanishing_is_refused():
+    names = [f"Item{i}" for i in range(10)]
+    snap = synced(*names)
+    r = run_d(a(*names[:4]), b(*names), snap)
+    assert len(r.actions) == 6
+    assert safety(r, snap, a(*names[:4]), b(*names))
+
+
+def test_delete_on_b_explicit_check_offs_are_never_refused():
+    names = [f"Item{i}" for i in range(10)]
+    snap = synced(*names)
+    a_items = a(*names[:4], done=names[4:])
+    r = run_d(a_items, b(*names), snap)
+    assert len(r.actions) == 6
+    assert safety(r, snap, a_items, b(*names)) == []
+
+
+def test_delete_on_b_with_several_open_copies_is_held_back():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    b_items = [Item("b-1", "Milch", OPEN), Item("b-2", "Milch", OPEN)]
+    r = run_d(a(done=["Milch"]), b_items, snap)
+    assert r.actions == []
+    assert "milch" in r.held
+    assert r.snapshot["milch"] == snap["milch"]
+
+
+def test_delete_on_b_of_an_add_not_yet_visible_does_not_copy_it_back():
+    # Our add to Keep has not shown up yet when Milch is checked off on Alexa.
+    r1 = run_d(a("Milch"), [])
+    r2 = run_d(a(done=["Milch"]), [], r1.snapshot, r1.pending, now=1100)
+    assert r2.actions == []
+    # Once Keep shows the add, it is deleted there, not copied back to Alexa.
+    r3 = run_d(a(done=["Milch"]), b("Milch"), r2.snapshot, r2.pending, now=1200)
+    assert ops(r3) == [("b", "remove", "Milch", None)]
+
+
+def test_delete_on_b_shows_in_the_plan():
+    snap = {"milch": {"summary": "Milch", "a": True, "b": OPEN}}
+    r = run_d(a(done=["Milch"]), b("Milch"), snap)
+    assert sync.plan(r)["remove_from_b"] == ["Milch"]

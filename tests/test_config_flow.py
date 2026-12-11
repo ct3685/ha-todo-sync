@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 
 from custom_components.todo_sync.const import (  # noqa: E402
+    CONF_DELETE_ON_B,
     CONF_LIST_A,
     CONF_LIST_B,
     CONF_SYNC_ENABLED,
@@ -91,3 +92,57 @@ async def test_options_switch_syncing_on(hass: HomeAssistant, fake: FakeTodo, ad
     assert entry.runtime_data.sync_enabled is True
     await entry.runtime_data.async_sync()
     assert fake.open(B) == ["Milk"]
+
+
+async def test_options_delete_on_b(hass: HomeAssistant, fake: FakeTodo, add_pair) -> None:
+    fake.add_list(A, "Milk", "Bread")
+    fake.add_list(B)
+    entry = await add_pair(A, B)
+    await entry.runtime_data.async_sync()
+    assert fake.open(B) == ["Bread", "Milk"]
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SYNC_ENABLED: True, CONF_DELETE_ON_B: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    manager = entry.runtime_data
+    assert manager.delete_on_b is True
+
+    fake.user_set(A, "Milk", "completed")  # checked off in the Alexa app
+    preview = await manager.async_preview()
+    assert preview["delete_on_b"] is True
+    assert preview["remove_from_b"] == ["Milk"]
+    await manager.async_sync()
+    assert fake.open(B) == ["Bread"]
+    assert fake.done(B) == []
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_options_delete_on_b_needs_a_list_b_that_can_delete(
+    hass: HomeAssistant, fake: FakeTodo, add_pair
+) -> None:
+    fake.add_list(A)
+    fake.add_list(B)
+    entry = await add_pair(A, B)
+    hass.states.async_set(B, "0", {"supported_features": 5})  # create, update
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SYNC_ENABLED: True, CONF_DELETE_ON_B: True}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_DELETE_ON_B: "delete_unsupported"}
+    assert CONF_DELETE_ON_B not in entry.options
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_existing_pair_keeps_checking_off(hass: HomeAssistant, fake: FakeTodo, add_pair) -> None:
+    fake.add_list(A, "Milk")
+    fake.add_list(B)
+    entry = await add_pair(A, B)
+    assert entry.runtime_data.delete_on_b is False
+    await entry.runtime_data.async_sync()
+    fake.user_set(A, "Milk", "completed")
+    await entry.runtime_data.async_sync()
+    assert fake.done(B) == ["Milk"]
+    await hass.config_entries.async_unload(entry.entry_id)
